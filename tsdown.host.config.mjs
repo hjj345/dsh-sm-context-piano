@@ -9,7 +9,8 @@ export default {
   outDir: 'lib',
   format: ['esm'],
   sourcemap: false,
-  clean: true,
+  // Keep the existing client available during host rebuilds.
+  clean: false,
   outExtensions: () => ({ js: '.js' }),
   deps: {
     neverBundle: [/^node:/, /^@deepseek-ai\//],

@@ -35,6 +35,7 @@ globalThis.cancelAnimationFrame = window.cancelAnimationFrame.bind(window)
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 globalThis.ResizeObserver = class {
   observe() {}
+  unobserve() {}
   disconnect() {}
 }
 window.matchMedia = () => ({ matches: false })
@@ -258,6 +259,100 @@ await check('mounts only user messages and visible assistant output runs', async
   assert.equal(Number.parseFloat(strip.style.left), 218)
   assert.equal(globalThis.__smcpDebug.hiddenReason, null)
   assert.equal(officialSlot.style.display, 'none')
+})
+
+await check('DSH 0.3 centers below the header and above the composer through a boxless wrapper', async () => {
+  const layer = document.createElement('div')
+  layer.style.display = 'contents'
+  const composer = document.createElement('div')
+  composer.dataset.composerSeat = ''
+  let floor = 620
+  composer.getBoundingClientRect = () => new window.DOMRect(100, floor, 900, 130)
+  const original = scrollport.getBoundingClientRect
+  let left = 100
+  let height = 680
+  Object.defineProperty(scrollport, 'getBoundingClientRect', {
+    configurable: true, value: () => new window.DOMRect(left, 76, 900, height),
+  })
+  root.dataset.conversationContent = ''
+  root.dataset.conversationSession = 's1'
+  root.append(layer)
+  layer.append(scrollport)
+  scrollport.append(composer, officialSlot)
+  const external = officialSlot.cloneNode(true)
+  external.style.display = 'flex'
+  document.body.prepend(external)
+  const resize = async () => {
+    window.dispatchEvent(new window.Event('resize'))
+    await waitFrame()
+    await waitFrame()
+    return document.querySelector('.smcp-strip')
+  }
+  try {
+    const strip = await resize()
+    assert.equal(parseFloat(strip.style.top), 348)
+    assert.equal(parseFloat(strip.style.left), 218)
+    assert.equal(officialSlot.style.display, 'none')
+    assert.equal(external.style.display, 'flex')
+    strip.getBoundingClientRect = () => new window.DOMRect(266, 233, 58, 230)
+    await resize()
+    assert.equal(strip.style.transitionProperty, 'none')
+    delete strip.getBoundingClientRect
+    floor = 210
+    await resize()
+    assert.equal(parseFloat(strip.style.height), 98)
+    assert.equal(parseFloat(strip.style.top), 143)
+    assert.equal(settingsController.getSnapshot().value.maxVisible, 20)
+    height = 0
+    await resize()
+    assert.ok(strip.classList.contains('smcp-strip-hidden'))
+    assert.equal(officialSlot.style.display, '')
+    height = 680
+    left = 270
+    await resize()
+    assert.equal(globalThis.__smcpDebug.hiddenReason, 'layout')
+    left = 100
+    floor = 620
+    await resize()
+    assert.equal(parseFloat(strip.style.height), 230)
+    assert.equal(officialSlot.style.display, 'none')
+    officialSlot.style.display = 'block'
+    await waitFrame()
+    assert.equal(officialSlot.style.display, 'none')
+    officialSlot.remove()
+    await waitFrame()
+    assert.equal(officialSlot.style.display, '')
+    scrollport.append(officialSlot)
+    await waitFrame()
+    assert.equal(officialSlot.style.display, 'none')
+  } finally {
+    composer.remove()
+    external.remove()
+    document.body.append(officialSlot)
+    root.append(scrollport)
+    layer.remove()
+    delete root.dataset.conversationContent
+    delete root.dataset.conversationSession
+    Object.defineProperty(scrollport, 'getBoundingClientRect', { configurable: true, value: original })
+    await resize()
+  }
+})
+
+await check('ignores a different session and nested process flows before the main transcript', async () => {
+  const other = document.createElement('div')
+  other.dataset.conversationContent = ''
+  other.dataset.conversationSession = 'other'
+  other.innerHTML = '<div data-conversation-scroll><div data-chat-flow></div></div>'
+  const nested = document.createElement('div')
+  nested.dataset.stepProcessContent = ''
+  nested.dataset.chatFlow = ''
+  document.body.prepend(other, nested)
+  await waitFrame()
+  await waitFrame()
+  assert.equal(document.querySelectorAll('.smcp-strip').length, 1)
+  assert.equal(globalThis.__smcpDebug.bars, 3)
+  other.remove()
+  nested.remove()
 })
 
 await check('follows the Session selected by the session-scoped DSH slot', async () => {

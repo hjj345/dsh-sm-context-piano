@@ -52,6 +52,8 @@
 
 ## 4. 固定琴键窗口
 
+使用当前会话的主消息流，排除过程分组内嵌的消息流。直接测量滚动区域，兼容 DSH 0.3.0-rc.2 中 display: contents 的包装层。旧版缺少滚动标记时使用消息流父容器。轨道在可见滚动区域内居中，扣除底部输入框，两端各预留 16px。空间不足时临时减少可见数量，保留原始配置。插件有可用琴键时优先显示并隐藏对应官方轮次导航，尺寸无效、无节点、空间不足以放置轨道或停用时恢复官方导航。
+
 默认值：
 
 - 最大可见数量：20；
@@ -111,7 +113,7 @@
 - `enabled`：布尔值，默认开启；
 - `keyHeight`：1–4 的整数，默认 2；
 - `keyGap`：6–18 的整数，默认 12；
-- `maxVisible`：5–30 的整数，默认 20；
+- `maxVisible`：5–40 的整数，默认 20；
 - 所有字段由宿主 schema 与自定义校验共同约束，客户端解码时仍做边界保护；
 - 写入采用 DSH live settings，变更后无需刷新页面；
 - 插件设置页使用独立三语字典；一级导航名称和琴键轨道 `aria-label` 继续使用 DSH 全局 locale；
@@ -123,8 +125,8 @@
 ## 7. 生命周期和性能
 
 - document MutationObserver 只发现 ChatView 挂载/卸载；
-- flow MutationObserver 只观察直接子行增删；
-- ResizeObserver 监听根、滚动容器和消息列；
+- flow MutationObserver 观察消息子树中的增删、隐藏和锚点变化；
+- ResizeObserver 监听根、滚动容器、输入区域和消息列；
 - pointer、scroll 和 layout 分别通过 rAF 合并；
 - DOM 以稳定 key 增量复用；
 - 卸载时清理 DOM、样式、Observer、监听器、timer 和 rAF。

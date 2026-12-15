@@ -26,15 +26,17 @@ check('host core packages are peer-only', () => {
     assert.ok(manifest.peerDependencies?.[name])
     assert.ok(manifest.devDependencies?.[name])
   }
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-settings'], '^0.1.7-rc.1 || ^0.2.0-rc.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-api-remotes'], '^0.1.7-rc.1 || ^0.2.0-rc.1')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-settings'], '^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-api-remotes'], '^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1')
 })
 
-check('manifest supports the DSH 0.1.7 and 0.2 settings and remotes APIs', () => {
-  assert.equal(manifest.version, '1.2.8')
-  assert.equal(manifest.engines.dsh, '>=0.1.7-rc.1 || >=0.2.0-rc.1')
+check('manifest supports the DSH 0.1.7, 0.2 and 0.3 settings and remotes APIs', () => {
+  assert.equal(manifest.version, '1.2.9')
+  assert.equal(manifest.engines.dsh, '>=0.1.7-rc.1 || >=0.2.0-rc.1 || >=0.3.0-rc.1')
   for (const name of Object.keys(manifest.devDependencies).filter(name => name.startsWith('@deepseek-ai/dsh-'))) {
-    assert.equal(manifest.devDependencies[name], '0.2.0-rc.2')
+    assert.equal(manifest.devDependencies[name], '0.3.0-rc.2')
+    const installed = JSON.parse(readFileSync(new URL('../node_modules/' + name + '/package.json', import.meta.url), 'utf8'))
+    assert.equal(installed.version, manifest.devDependencies[name], name)
   }
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-api-remotes'))
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-api-session-controller'))
@@ -48,7 +50,8 @@ check('both READMEs declare the same minimum DSH version and release', () => {
     const readme = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
     assert.match(readme, /DSH 0\.1\.7-rc\.1/)
     assert.match(readme, /DSH 0\.2\.0-rc\.2/)
-    assert.match(readme, /version-v1\.2\.8/)
+    assert.match(readme, /DSH 0\.3\.0-rc\.2/)
+    assert.match(readme, /version-v1\.2\.9/)
   }
 })
 

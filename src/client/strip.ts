@@ -7,6 +7,7 @@ import type { ChatNavigationNode, ChatTarget, CurrentSessionSource } from './cha
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { buildNavigationNodes } from './keys.ts'
 import type { KeyDescriptor } from './keys.ts'
+import { measureRail } from './layout.ts'
 import { updateTooltip } from './tooltip.ts'
 import type { SmContextPianoKey } from './locales.ts'
 import {
@@ -16,6 +17,8 @@ import {
 } from '../core/config.ts'
 import type { PianoSettingsSource } from '../core/config.ts'
 
+export { railLeftOf } from './layout.ts'
+
 const FLOW_SELECTOR = '[data-chat-flow]'
 const SCROLL_SELECTOR = '[data-conversation-scroll]'
 const ROW_SELECTOR = '[data-chat-anchor-key]'
@@ -24,13 +27,32 @@ const OFFICIAL_NAV_SELECTOR = 'nav[aria-label]'
 const DIALOG_SELECTOR = '[role="dialog"]'
 const SETTINGS_SECTION_SELECTOR = '[data-slot="settings.section"]'
 
-function findConversationFlow(): HTMLElement | null {
-  const direct = document.querySelector<HTMLElement>(FLOW_SELECTOR)
-  if (direct !== null) return direct
-  for (const scrollport of document.querySelectorAll<HTMLElement>(SCROLL_SELECTOR)) {
-    if (scrollport.querySelector(ROW_SELECTOR) !== null) return scrollport
+const CONTENT_SELECTOR = '[data-conversation-content]'
+const COMPOSER_SELECTOR = '[data-composer-seat]'
+
+function findConversationFlow(session: SessionId | undefined): HTMLElement | null {
+  const candidates = [...document.querySelectorAll<HTMLElement>(FLOW_SELECTOR)]
+    .filter(el => !el.closest('[data-step-process-content]') && !el.parentElement?.closest(FLOW_SELECTOR))
+  for (const port of document.querySelectorAll<HTMLElement>(SCROLL_SELECTOR)) {
+    if (!candidates.some(el => el.closest(SCROLL_SELECTOR) === port) && port.querySelector(ROW_SELECTOR)) candidates.push(port)
   }
-  return null
+  let best: HTMLElement | null = null
+  let score = -1
+  for (const flow of candidates) {
+    const content = flow.closest<HTMLElement>(CONTENT_SELECTOR)
+    const id = content?.dataset.conversationSession
+    if (session !== undefined && id && id !== String(session)) continue
+    if (flow.closest('[hidden], [aria-hidden="true"]')) continue
+    const port = flow.closest(SCROLL_SELECTOR) ?? flow.parentElement
+    const rect = port?.getBoundingClientRect()
+    const rank = (rect && rect.width > 0 && rect.height > 0 && flow.getBoundingClientRect().width > 0 ? 4 : 0)
+      + (id && session !== undefined ? 2 : 0) + (content?.dataset.conversationVariant === 'embedded' ? 0 : 1)
+    if (rank > score) {
+      best = flow
+      score = rank
+    }
+  }
+  return best
 }
 
 function isOfficialTurnNavigator(nav: HTMLElement): boolean {
@@ -39,22 +61,29 @@ function isOfficialTurnNavigator(nav: HTMLElement): boolean {
   return nav.querySelector('[aria-label*="跳转到第"], [aria-label*="jump to round"]') !== null
 }
 
-function suppressOfficialTurnNavigator(): void {
-  for (const nav of document.querySelectorAll<HTMLElement>(OFFICIAL_NAV_SELECTOR)) {
-    if (!isOfficialTurnNavigator(nav)) continue
-    const slot = nav.parentElement
-    if (slot === null || slot.dataset.smcpOfficialSuppressed === 'true') continue
-    slot.dataset.smcpOfficialSuppressed = 'true'
-    slot.dataset.smcpPreviousDisplay = slot.style.display
-    slot.style.display = 'none'
-  }
-}
-
-function restoreOfficialTurnNavigator(): void {
-  for (const slot of document.querySelectorAll<HTMLElement>('[data-smcp-official-suppressed="true"]')) {
-    slot.style.display = slot.dataset.smcpPreviousDisplay ?? ''
-    delete slot.dataset.smcpOfficialSuppressed
-    delete slot.dataset.smcpPreviousDisplay
+/** Keep ownership local so detached or reused DSH slots are restored too. */
+function officialNavigation(root: HTMLElement) {
+  const suppressed = new Map<HTMLElement, string>()
+  return (active: boolean): void => {
+    const scope = root.matches(CONTENT_SELECTOR) ? root : document
+    const targets = new Set<HTMLElement>()
+    if (active) {
+      for (const nav of scope.querySelectorAll<HTMLElement>(OFFICIAL_NAV_SELECTOR)) {
+        if (!isOfficialTurnNavigator(nav) || (scope !== document && nav.closest(CONTENT_SELECTOR) !== scope)) continue
+        const parent = nav.parentElement
+        // Older releases use a dedicated wrapper. Never hide unrelated siblings.
+        const target = parent && parent !== document.body && parent !== scope && parent.childElementCount === 1
+          && !parent.matches(SCROLL_SELECTOR) ? parent : nav
+        targets.add(target)
+        if (!suppressed.has(target)) suppressed.set(target, target.style.display)
+        if (target.style.display !== 'none') target.style.display = 'none'
+      }
+    }
+    for (const [target, display] of suppressed) {
+      if (targets.has(target)) continue
+      target.style.display = display
+      suppressed.delete(target)
+    }
   }
 }
 
@@ -78,9 +107,6 @@ function hasVisibleDialog(): boolean {
   return false
 }
 
-const RAIL_TO_FLOW = 108
-const RAIL_WIDTH = 58
-const RAIL_EDGE_LEFT = 24
 const TOOLTIP_GAP = 6
 const BASE_WIDTH = 10
 const CURRENT_WIDTH = 24
@@ -102,7 +128,7 @@ interface DebugState {
   total: number
   windowStart: number
   sessionId: string | undefined
-  hiddenReason: 'empty' | null
+  hiddenReason: 'empty' | 'layout' | null
 }
 
 export function visibleWindow(total: number, center: number, size = DEFAULT_SETTINGS.maxVisible): { start: number; end: number } {
@@ -110,13 +136,6 @@ export function visibleWindow(total: number, center: number, size = DEFAULT_SETT
   const count = Math.min(total, size)
   const start = Math.max(0, Math.min(total - count, center - Math.floor(count / 2)))
   return { start, end: start + count }
-}
-
-/** Rail left offset from the conversation root, based on the message column. */
-export function railLeftOf(contentLeft: number, rootLeft = 0): number {
-  const flowLeft = contentLeft - rootLeft
-  const gap = Math.max(16, Math.min(flowLeft - RAIL_TO_FLOW, RAIL_EDGE_LEFT))
-  return Math.max(16, flowLeft - RAIL_WIDTH - gap)
 }
 
 export function stackPositions(
@@ -141,6 +160,8 @@ export function attachKeyStrip(
 
   let disposed = false
   let mountedFlow: HTMLElement | null = null
+  let mountedPort: Element | null = null
+  let mountedRoot: Element | null = null
   let disposeMount: (() => void) | undefined
   let reconcileFrame = 0
 
@@ -153,10 +174,15 @@ export function attachKeyStrip(
       mountedFlow = null
       return
     }
-    const nextFlow = findConversationFlow()
-    if (nextFlow === mountedFlow && nextFlow?.isConnected && document.querySelector(OWNER_SELECTOR) !== null) return
+    const nextFlow = findConversationFlow(selectedSession.getSnapshot())
+    const nextPort = nextFlow?.closest(SCROLL_SELECTOR) ?? nextFlow?.parentElement ?? null
+    const nextRoot = nextPort?.closest(CONTENT_SELECTOR) ?? nextPort?.parentElement ?? null
+    if (nextRoot === mountedRoot && nextPort === mountedPort && nextFlow === mountedFlow
+      && nextFlow?.isConnected && document.querySelector('.smcp-strip' + OWNER_SELECTOR)) return
     disposeMount?.()
     disposeMount = undefined
+    mountedRoot = nextRoot
+    mountedPort = nextPort
     mountedFlow = nextFlow
     if (nextFlow !== null) {
       try {
@@ -172,17 +198,23 @@ export function attachKeyStrip(
       disposed
       || reconcileFrame !== 0
       || !settings.getSnapshot().enabled
-      || (mountedFlow?.isConnected && document.querySelector(OWNER_SELECTOR) !== null)
     ) return
     reconcileFrame = window.requestAnimationFrame(reconcile)
   }
 
   let observer: MutationObserver
   try {
-    observer = new MutationObserver(scheduleReconcile)
+    observer = new MutationObserver(records => {
+      if (records.some(record => {
+        const target = record.target as Element
+        if (target.closest(OWNER_SELECTOR)) return false
+        return !mountedFlow?.isConnected || !mountedFlow.contains(target)
+          || (record.type === 'attributes' && target === mountedFlow)
+      })) scheduleReconcile()
+    })
     observer.observe(document.body, {
       attributes: true,
-      attributeFilter: ['data-chat-flow', 'data-chat-anchor-key'],
+      attributeFilter: ['data-chat-flow', 'data-chat-anchor-key', 'data-conversation-session', 'data-conversation-content', 'data-conversation-scroll', 'hidden', 'aria-hidden'],
       childList: true,
       subtree: true,
     })
@@ -190,6 +222,7 @@ export function attachKeyStrip(
     console.warn('[dsh-sm-context-piano] navigator watcher unavailable:', error)
     return () => {}
   }
+  const selectionUnsub = selectedSession.subscribe(scheduleReconcile)
   const settingsUnsub = settings.subscribe(() => {
     if (!settings.getSnapshot().enabled) {
       disposeMount?.()
@@ -203,6 +236,7 @@ export function attachKeyStrip(
 
   return () => {
     disposed = true
+    selectionUnsub()
     settingsUnsub()
     observer.disconnect()
     if (reconcileFrame !== 0) window.cancelAnimationFrame(reconcileFrame)
@@ -218,14 +252,15 @@ function mountStrip(
   selectedSession: CurrentSessionSource,
 ): () => void {
   const scrollport = flow.closest<HTMLElement>(SCROLL_SELECTOR) ?? flow.parentElement
-  const root = scrollport?.parentElement
+  const root = scrollport?.closest<HTMLElement>(CONTENT_SELECTOR) ?? scrollport?.parentElement
   if (scrollport === null || scrollport === undefined || root === null || root === undefined) return () => {}
 
+  const syncOfficial = officialNavigation(root)
   const overlay = document.createElement('div')
   overlay.className = 'smcp-overlay'
   overlay.dataset.smcpOwner = 'hjj345345'
   const strip = document.createElement('div')
-  strip.className = 'smcp-strip'
+  strip.className = 'smcp-strip smcp-strip-hidden'
   strip.dataset.smcpOwner = 'hjj345345'
   strip.tabIndex = 0
   strip.setAttribute('role', 'navigation')
@@ -260,7 +295,7 @@ function mountStrip(
   let latestPointerY: number | null = null
   let hoverKey: string | null = null
   let currentKey: string | null = null
-  let railLeft = 0
+  let composer: HTMLElement | null = null
   let chatSource: ChatTarget | undefined
   let officialNavObserver: MutationObserver | undefined
 
@@ -353,32 +388,47 @@ function mountStrip(
     layoutFrame = 0
     if (!alive || !strip.isConnected) return
 
-    const rootRect = root.getBoundingClientRect()
-    const flowRect = flow.getBoundingClientRect()
-    const rootHeight = root.clientHeight || rootRect.height
-    const rootWidth = root.clientWidth || rootRect.width
-    const messageLefts = [...flow.querySelectorAll<HTMLElement>(ROW_SELECTOR)]
-      .map(row => row.getBoundingClientRect())
-      .filter(rect => rect.width > 0 && Number.isFinite(rect.left))
-      .map(rect => rect.left)
-    const measuredContentLeft = messageLefts.length > 0 ? Math.min(...messageLefts) : flowRect.left
-    const measuredFlowLeft = measuredContentLeft - rootRect.left
-    const flowLeft = Number.isFinite(measuredFlowLeft) && flowRect.width > 0
-      ? measuredFlowLeft
-      : Math.max(96, (rootWidth - Math.min(760, rootWidth)) / 2)
-    railLeft = railLeftOf(rootRect.left + flowLeft, rootRect.left)
+    const nextComposer = scrollport.querySelector<HTMLElement>(COMPOSER_SELECTOR)
+    if (composer !== nextComposer) {
+      if (composer) resizeObserver?.unobserve(composer)
+      composer = nextComposer
+      if (composer) resizeObserver?.observe(composer)
+    }
     const config = settings.getSnapshot()
-    const height = railHeight(config)
-    strip.style.left = `${(rootRect.left + railLeft).toFixed(1)}px`
-    strip.style.top = `${(rootRect.top + rootHeight / 2).toFixed(1)}px`
-    strip.style.height = `${height}px`
+    const scrollRect = scrollport.getBoundingClientRect()
+    const flowRect = flow.getBoundingClientRect()
+    const rowElements = [...flow.querySelectorAll<HTMLElement>(ROW_SELECTOR)]
+      .filter(row => !row.closest('[hidden]'))
+    let contentLeft = Infinity
+    for (const row of rowElements) {
+      const rect = row.getBoundingClientRect()
+      if (rect.width > 0) contentLeft = Math.min(contentLeft, rect.left)
+    }
+    const layout = measureRail(scrollRect, composer?.getBoundingClientRect(),
+      Number.isFinite(contentLeft) ? contentLeft : flowRect.left, config)
+    if (!layout || !flow.isConnected || isHiddenElement(flow)) {
+      debug.hiddenReason = 'layout'
+      debug.bars = 0
+      strip.classList.add('smcp-strip-hidden')
+      clearInteraction()
+      syncOfficial(false)
+      return
+    }
+    // A moving sidebar can cross the previous rail before its transition ends.
+    // Snap only when interpolating from that position would cover content.
+    const previous = strip.getBoundingClientRect()
+    const unsafe = previous.width > 0 && (previous.left < scrollRect.left || previous.right > contentLeft)
+    strip.style.transitionProperty = unsafe ? 'none' : ''
+    const { height } = layout
+    strip.style.left = layout.left.toFixed(1) + 'px'
+    strip.style.top = layout.center.toFixed(1) + 'px'
+    strip.style.height = height + 'px'
 
     const rows = new Map<string, HTMLElement>()
-    for (const row of flow.querySelectorAll<HTMLElement>(ROW_SELECTOR)) {
+    for (const row of rowElements) {
       const key = row.dataset.chatAnchorKey
       if (key !== undefined) rows.set(key, row)
     }
-    const scrollRect = scrollport.getBoundingClientRect()
     for (const marker of markers) {
       marker.row = rows.get(marker.descriptor.anchorKey) ?? null
       marker.el.hidden = true
@@ -390,7 +440,7 @@ function mountStrip(
     updateCurrent()
     const anchored = markers.filter(marker => marker.row !== null).sort((a, b) => a.contentY - b.contentY)
     const currentIndex = Math.max(0, anchored.findIndex(marker => marker.descriptor.key === currentKey))
-    const windowRange = visibleWindow(anchored.length, currentIndex, config.maxVisible)
+    const windowRange = visibleWindow(anchored.length, currentIndex, layout.count)
     const visible = anchored.slice(windowRange.start, windowRange.end)
     const positions = stackPositions(visible.length, height, config.keyGap, config.keyHeight)
     for (let index = 0; index < visible.length; index += 1) {
@@ -402,8 +452,7 @@ function mountStrip(
     }
 
     debug.hiddenReason = visible.length === 0 ? 'empty' : null
-    if (debug.hiddenReason === null) suppressOfficialTurnNavigator()
-    else restoreOfficialTurnNavigator()
+    syncOfficial(debug.hiddenReason === null)
     strip.classList.toggle('smcp-strip-hidden', debug.hiddenReason !== null)
     if (debug.hiddenReason !== null || markerByKey(hoverKey)?.el.hidden) {
       latestPointerY = null
@@ -590,23 +639,26 @@ function mountStrip(
   }
 
   const flowObserver = new MutationObserver(scheduleLayout)
-  flowObserver.observe(flow, { childList: true })
+  flowObserver.observe(flow, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-chat-anchor-key'] })
   const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleLayout)
   resizeObserver?.observe(root)
   resizeObserver?.observe(scrollport)
   resizeObserver?.observe(flow)
   officialNavObserver = new MutationObserver(records => {
+    if (!alive) return
     const externalMutation = records.some(record => {
       const target = record.target
       return !(target.nodeType === 1 && (target as Element).closest(OWNER_SELECTOR) !== null)
     })
     if (!externalMutation) return
     syncOverlayVisibility()
-    if (debug.hiddenReason === null) suppressOfficialTurnNavigator()
+    if (records.some(({ target }) => target instanceof window.Element
+      && (target.contains(flow) || target === composer))) scheduleLayout()
+    if (debug.hiddenReason === null) syncOfficial(true)
   })
   officialNavObserver.observe(document.body, {
     attributes: true,
-    attributeFilter: ['aria-label', 'aria-hidden', 'class', 'data-slot', 'data-state', 'hidden', 'role', 'style'],
+    attributeFilter: ['aria-label', 'aria-hidden', 'data-conversation-content', 'class', 'data-slot', 'data-state', 'hidden', 'role', 'style'],
     childList: true,
     subtree: true,
   })
@@ -619,6 +671,8 @@ function mountStrip(
   strip.addEventListener('transitionend', onStripTransitionEnd)
   scrollport.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', scheduleLayout)
+  root.addEventListener('transitionend', scheduleLayout)
+  root.addEventListener('animationend', scheduleLayout)
   const sessionSelectionUnsub = selectedSession.subscribe(bindSession)
   const settingsUnsub = settings.subscribe(scheduleLayout)
 
@@ -631,7 +685,7 @@ function mountStrip(
     settingsUnsub()
     sessionUnsub?.()
     officialNavObserver?.disconnect()
-    restoreOfficialTurnNavigator()
+    syncOfficial(false)
     flowObserver.disconnect()
     resizeObserver?.disconnect()
     strip.removeEventListener('pointermove', onPointerMove)
@@ -642,6 +696,8 @@ function mountStrip(
     strip.removeEventListener('transitionend', onStripTransitionEnd)
     scrollport.removeEventListener('scroll', onScroll)
     window.removeEventListener('resize', scheduleLayout)
+    root.removeEventListener('transitionend', scheduleLayout)
+    root.removeEventListener('animationend', scheduleLayout)
     if (retryTimer !== undefined) window.clearTimeout(retryTimer)
     if (layoutFrame !== 0) window.cancelAnimationFrame(layoutFrame)
     if (pointerFrame !== 0) window.cancelAnimationFrame(pointerFrame)
