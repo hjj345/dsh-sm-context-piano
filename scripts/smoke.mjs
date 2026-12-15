@@ -32,7 +32,7 @@ check('host core packages are peer-only', () => {
 
 check('manifest supports the DSH 0.1.7, 0.2 and 0.3 settings and remotes APIs', () => {
   assert.equal(manifest.version, '1.2.9')
-  assert.equal(manifest.engines.dsh, '>=0.1.7-rc.1 || >=0.2.0-rc.1 || >=0.3.0-rc.1')
+  assert.equal(manifest.engines.dsh, '>=0.1.7-rc.1 <0.4.0-0')
   for (const name of Object.keys(manifest.devDependencies).filter(name => name.startsWith('@deepseek-ai/dsh-'))) {
     assert.equal(manifest.devDependencies[name], '0.3.0-rc.2')
     const installed = JSON.parse(readFileSync(new URL('../node_modules/' + name + '/package.json', import.meta.url), 'utf8'))
@@ -45,9 +45,10 @@ check('manifest supports the DSH 0.1.7, 0.2 and 0.3 settings and remotes APIs', 
   assert.ok(!manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-runtime'))
 })
 
-check('both READMEs declare the same minimum DSH version and release', () => {
+check('both READMEs declare the manifest DSH range and release', () => {
   for (const file of ['README.md', 'README.en.md']) {
     const readme = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+    assert.ok(readme.includes(manifest.engines.dsh))
     assert.match(readme, /DSH 0\.1\.7-rc\.1/)
     assert.match(readme, /DSH 0\.2\.0-rc\.2/)
     assert.match(readme, /DSH 0\.3\.0-rc\.2/)
