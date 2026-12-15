@@ -233,7 +233,9 @@ This project is open source under the [MIT License](LICENSE).
 
 ### v1.2.9 · 2026-12-15
 
-Center the navigator in the readable area on DSH 0.3.0-rc.2 and retain support for older layouts.
+- Centered the navigator in the readable content area for DSH 0.3.0-rc.2 while retaining support for older layouts;
+- Improved detection of the viewport, composer, scroll container, and official Turn Navigator across dynamic size changes;
+- Updated the client handoff and integration coverage so host/client bundles load correctly across the supported DSH layouts.
 
 ### v1.2.8 · 2026-09-30
 

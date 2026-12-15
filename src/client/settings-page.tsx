@@ -22,8 +22,8 @@ import type {
 import { translate } from './locales.ts'
 import type { SmContextPianoKey } from './locales.ts'
 
-const VERSION = 'v1.2.8'
-const RELEASE_DATE = '2026-09-30'
+const VERSION = 'v1.2.9'
+const RELEASE_DATE = '2026-12-15'
 const AUTHOR = 'Jack·Huang'
 const EMAIL = 'jack698698@gmail.com'
 const GITHUB_URL = 'https://github.com/hjj345/dsh-sm-context-piano'
