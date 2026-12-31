@@ -30,7 +30,7 @@ check('host core packages are peer-only', () => {
 })
 
 check('DSH compatibility preflight accepts RC2 and its installed peer APIs', () => {
-  assert.equal(manifest.version, '1.2.9')
+  assert.equal(manifest.version, '1.2.10')
   // DSH app-boot evaluates engines.dsh with includePrerelease enabled.
   const accepts = version => semver.satisfies(version, manifest.engines.dsh, { includePrerelease: true })
   for (const version of ['0.1.7-rc.1', '0.2.0-rc.2', '0.3.0-rc.2', '0.4.0-rc.2']) {
@@ -64,7 +64,7 @@ check('both READMEs declare the manifest DSH range and release', () => {
     assert.match(readme, /DSH 0\.2\.0-rc\.2/)
     assert.match(readme, /DSH 0\.3\.0-rc\.2/)
     assert.match(readme, /DSH 0\.4\.0-rc\.2/)
-    assert.match(readme, /version-v1\.2\.9/)
+    assert.match(readme, /version-v1\.2\.10/)
   }
 })
 
