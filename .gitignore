@@ -1,4 +1,5 @@
 node_modules/
+.dsh04-node_modules/
 .pnpm-store/
 lib/
 !lib/

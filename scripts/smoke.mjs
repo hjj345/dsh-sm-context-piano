@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const requireHere = createRequire(import.meta.url)
+const semver = requireHere('semver')
 let passed = 0
 const check = (name, fn) => {
   try {
@@ -26,15 +27,25 @@ check('host core packages are peer-only', () => {
     assert.ok(manifest.peerDependencies?.[name])
     assert.ok(manifest.devDependencies?.[name])
   }
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-settings'], '^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-api-remotes'], '^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.3.0-rc.1')
 })
 
-check('manifest supports the DSH 0.1.7, 0.2 and 0.3 settings and remotes APIs', () => {
+check('DSH compatibility preflight accepts RC2 and its installed peer APIs', () => {
   assert.equal(manifest.version, '1.2.9')
-  assert.equal(manifest.engines.dsh, '>=0.1.7-rc.1 <0.4.0-0')
+  // DSH app-boot evaluates engines.dsh with includePrerelease enabled.
+  const accepts = version => semver.satisfies(version, manifest.engines.dsh, { includePrerelease: true })
+  for (const version of ['0.1.7-rc.1', '0.2.0-rc.2', '0.3.0-rc.2', '0.4.0-rc.2']) {
+    assert.ok(accepts(version), `engines.dsh rejects ${version}`)
+  }
+  assert.equal(accepts('0.5.0-rc.1'), false, 'unverified next minor must remain excluded')
+  for (const name of ['@deepseek-ai/cordis', '@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-settings', '@deepseek-ai/schemastery', 'react']) {
+    const installed = JSON.parse(readFileSync(new URL('../node_modules/' + name + '/package.json', import.meta.url), 'utf8'))
+    assert.ok(semver.satisfies(installed.version, manifest.peerDependencies[name]), `${name}@${installed.version} is outside its peer range`)
+  }
+})
+
+check('manifest and installed DSH development packages agree', () => {
   for (const name of Object.keys(manifest.devDependencies).filter(name => name.startsWith('@deepseek-ai/dsh-'))) {
-    assert.equal(manifest.devDependencies[name], '0.3.0-rc.2')
+    assert.equal(manifest.devDependencies[name], '0.4.0-rc.2')
     const installed = JSON.parse(readFileSync(new URL('../node_modules/' + name + '/package.json', import.meta.url), 'utf8'))
     assert.equal(installed.version, manifest.devDependencies[name], name)
   }
@@ -52,6 +63,7 @@ check('both READMEs declare the manifest DSH range and release', () => {
     assert.match(readme, /DSH 0\.1\.7-rc\.1/)
     assert.match(readme, /DSH 0\.2\.0-rc\.2/)
     assert.match(readme, /DSH 0\.3\.0-rc\.2/)
+    assert.match(readme, /DSH 0\.4\.0-rc\.2/)
     assert.match(readme, /version-v1\.2\.9/)
   }
 })
@@ -174,6 +186,7 @@ check('client binds profile settings and registers the settings page', () => {
   assert.equal(localeRegistrations[0][0], 'sm-context-piano')
   assert.equal(slotRegistrations.length, 2)
   assert.equal(sections.length, 1)
+  assert.equal(sections[0][0].name, 'settings.section')
   assert.equal(sections[0][0].id, 'sm-context-piano')
   assert.equal(sections[0][0].order, 21)
   assert.equal(sections[0][0].label(), 'settings.nav')
@@ -183,6 +196,45 @@ check('client binds profile settings and registers the settings page', () => {
   assert.equal(typeof scope.unset, 'function')
   assert.equal(typeof sections[0][1], 'function')
 })
+
+// Exercise the real Cordis dependency gate as well as the isolated apply contract.
+// DSH exposes remote:settings; Cordis also accepts remote.settings as an alias.
+const { Context } = requireHere('@deepseek-ai/cordis')
+const clientContext = new Context()
+const registeredSections = []
+const remoteSettings = { describe: async () => ({ ok: true, value: { writable: true, namespaces: [] } }) }
+const services = {
+  sessions: {},
+  uiConversation: {},
+  locale: { register: () => () => {}, bind: () => key => key },
+  slots: {
+    inject: (_name, register) => register(),
+    register: options => {
+      if (options.name === 'settings.section') registeredSections.push(options)
+      return () => {}
+    },
+  },
+  remote: { settings: remoteSettings, $on: () => () => {} },
+}
+const disposers = Object.entries(services).map(([name, service]) => clientContext.provide(name, service))
+const clientFiber = clientContext.plugin(exports)
+await new Promise(resolve => setImmediate(resolve))
+check('client waits for the settings namespace before registering its page', () => {
+  assert.equal(registeredSections.length, 0)
+})
+disposers.push(clientContext.provide('remote:settings', remoteSettings))
+try {
+  await clientFiber
+  check('RC2 Cordis activates the compiled client and registers its settings section', () => {
+    assert.equal(registeredSections.length, 1)
+    assert.equal(registeredSections[0].id, 'sm-context-piano')
+    assert.equal(registeredSections[0].label(), 'settings.nav')
+    assert.equal(typeof registeredSections[0].inject().scope.set, 'function')
+  })
+} finally {
+  await clientFiber.dispose()
+  for (const dispose of disposers.reverse()) dispose()
+}
 
 await new Promise(resolve => setImmediate(resolve))
 check('settings remote reads and writes the profile entry', () => {

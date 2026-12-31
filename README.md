@@ -2,7 +2,7 @@
 
 中文文档（默认） · [English documentation](README.en.md)
 
-[![version](https://img.shields.io/badge/version-v1.2.9-blue?style=flat-square)](https://www.npmjs.com/package/%40hjj345345/dsh-sm-context-piano) [![DSH](https://img.shields.io/badge/DSH-0.1.7--rc.1%20%7C%200.2.0--rc.2%20%7C%200.3.0--rc.2-orange?style=flat-square)](#兼容性与实现边界) [![node](https://img.shields.io/badge/node-22.19%2B%20%28%3C23%29%20or%2024%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/) [![license](https://img.shields.io/badge/license-MIT-brightgreen?style=flat-square)](LICENSE) [![platform](https://img.shields.io/badge/platform-Web-lightgrey?style=flat-square)](#兼容性与实现边界)
+[![version](https://img.shields.io/badge/version-v1.2.9-blue?style=flat-square)](https://www.npmjs.com/package/%40hjj345345/dsh-sm-context-piano) [![DSH](https://img.shields.io/badge/DSH-0.1.7--rc.1%20%7C%200.2.0--rc.2%20%7C%200.3.0--rc.2%20%7C%200.4.0--rc.2-orange?style=flat-square)](#兼容性与实现边界) [![node](https://img.shields.io/badge/node-22.19%2B%20%28%3C23%29%20or%2024%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/) [![license](https://img.shields.io/badge/license-MIT-brightgreen?style=flat-square)](LICENSE) [![platform](https://img.shields.io/badge/platform-Web-lightgrey?style=flat-square)](#兼容性与实现边界)
 
 GitHub：[https://github.com/hjj345/dsh-sm-context-piano](https://github.com/hjj345/dsh-sm-context-piano)
 
@@ -16,7 +16,7 @@ DeepSeek Harness Web GUI 的 Codex 式对话琴键导航插件。
 
 **最低支持版本：DSH 0.1.7-rc.1。**
 
-插件市场声明的范围为 `>=0.1.7-rc.1 <0.4.0-0`，包含 DSH 0.2.0-rc.2 和 DSH 0.3.0-rc.2，不含 0.4.0 的预发布版及更高版本。
+插件市场声明的范围为 `>=0.1.7-rc.1 <0.5.0-0`，包含 DSH 0.2.0-rc.2、DSH 0.3.0-rc.2 和 DSH 0.4.0-rc.2。0.5.0 及更高版本不在声明范围内。声明范围不代表每个版本都已进行端到端验证。
 
 它在聊天正文左侧增加一组紧凑的横线琴键，将长对话压缩为可预览、可定位的语义节点。用户可以沿琴键快速浏览对话结构，悬停查看摘要，点击或使用键盘跳转到目标段落，而不必反复拖动滚动条寻找上下文。
 
@@ -199,7 +199,7 @@ pnpm verify
 5. 构建产物冒烟测试；
 6. jsdom 页面与交互集成测试。
 
-当前自动化覆盖包括 21 项逻辑断言、4 项构建冒烟检查和 14 项 jsdom 集成场景。
+自动化覆盖包括逻辑断言、构建冒烟检查和 jsdom 集成场景，具体结果以 `pnpm test` 输出为准。
 
 项目内部设计和验收资料保留在仓库的 `docs/` 目录中，npm 发布包不包含这些内部文档。
 

@@ -2,7 +2,7 @@
 
 English documentation · [简体中文（默认）](README.md)
 
-[![version](https://img.shields.io/badge/version-v1.2.9-blue?style=flat-square)](https://www.npmjs.com/package/%40hjj345345/dsh-sm-context-piano) [![DSH](https://img.shields.io/badge/DSH-0.1.7--rc.1%20%7C%200.2.0--rc.2%20%7C%200.3.0--rc.2-orange?style=flat-square)](#compatibility-and-boundaries) [![node](https://img.shields.io/badge/node-22.19%2B%20%28%3C23%29%20or%2024%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/) [![license](https://img.shields.io/badge/license-MIT-brightgreen?style=flat-square)](LICENSE) [![platform](https://img.shields.io/badge/platform-Web-lightgrey?style=flat-square)](#compatibility-and-boundaries)
+[![version](https://img.shields.io/badge/version-v1.2.9-blue?style=flat-square)](https://www.npmjs.com/package/%40hjj345345/dsh-sm-context-piano) [![DSH](https://img.shields.io/badge/DSH-0.1.7--rc.1%20%7C%200.2.0--rc.2%20%7C%200.3.0--rc.2%20%7C%200.4.0--rc.2-orange?style=flat-square)](#compatibility-and-boundaries) [![node](https://img.shields.io/badge/node-22.19%2B%20%28%3C23%29%20or%2024%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/) [![license](https://img.shields.io/badge/license-MIT-brightgreen?style=flat-square)](LICENSE) [![platform](https://img.shields.io/badge/platform-Web-lightgrey?style=flat-square)](#compatibility-and-boundaries)
 
 GitHub: [https://github.com/hjj345/dsh-sm-context-piano](https://github.com/hjj345/dsh-sm-context-piano)
 
@@ -16,7 +16,7 @@ A Codex-style conversation navigator for the DeepSeek Harness Web GUI.
 
 **Minimum supported version: DSH 0.1.7-rc.1.**
 
-The marketplace range `>=0.1.7-rc.1 <0.4.0-0` includes DSH 0.2.0-rc.2 and DSH 0.3.0-rc.2. It excludes 0.4.0 prereleases and all later versions.
+The marketplace range `>=0.1.7-rc.1 <0.5.0-0` includes DSH 0.2.0-rc.2, DSH 0.3.0-rc.2, and DSH 0.4.0-rc.2. Versions from 0.5.0 onward are outside the declared range. The range does not imply end-to-end verification of every version.
 
 It adds a compact rail of horizontal keys beside the transcript and condenses a long conversation into semantic nodes that can be previewed and located. Users can scan the conversation structure, hover for summaries, and click or use the keyboard to jump to a target paragraph instead of repeatedly dragging the scrollbar to recover context.
 
@@ -199,7 +199,7 @@ pnpm verify
 5. Built-artifact smoke checks;
 6. jsdom page and interaction integration checks.
 
-Current automated coverage includes 21 logic assertions, 4 built-artifact smoke checks, and 14 jsdom integration scenarios.
+Automated coverage includes logic assertions, built-artifact smoke checks, and jsdom integration scenarios. Run `pnpm test` for current results.
 
 Internal design and acceptance materials remain in the repository's `docs/` directory and are not included in the npm package.
 
